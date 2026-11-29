@@ -370,10 +370,10 @@ The serial number will increase when internal #hb_glyph_info_t and
     <constant name="VERSION_MICRO" value="0" c:type="HB_VERSION_MICRO">
       <type name="gint" c:type="gint"/>
     </constant>
-    <constant name="VERSION_MINOR" value="1" c:type="HB_VERSION_MINOR">
+    <constant name="VERSION_MINOR" value="2" c:type="HB_VERSION_MINOR">
       <type name="gint" c:type="gint"/>
     </constant>
-    <constant name="VERSION_STRING" value="15.1.0" c:type="HB_VERSION_STRING">
+    <constant name="VERSION_STRING" value="15.2.0" c:type="HB_VERSION_STRING">
       <type name="utf8" c:type="gchar*"/>
     </constant>
     <record name="aat_layout_feature_selector_info_t" c:type="hb_aat_layout_feature_selector_info_t">
@@ -5641,7 +5641,7 @@ replicating the parent's properties.</doc>
         </parameter>
       </parameters>
     </function>
-    <function name="font_create_without_funcs_or_fail" c:identifier="hb_font_create_without_funcs_or_fail">
+    <function name="font_create_without_funcs_or_fail" c:identifier="hb_font_create_without_funcs_or_fail" version="15.2.0">
       <doc xml:space="preserve">Constructs a new font object with the same initial properties as
 hb_font_create(), but without setting up default font functions.
 The face is referenced and made immutable, and the scale and variation
@@ -5653,9 +5653,7 @@ of setting up default font functions only to replace them immediately.
 The `HB_FONT_FUNCS` environment variable is not consulted.</doc>
       <return-value transfer-ownership="full" nullable="1">
         <doc xml:space="preserve">The new font object, or `NULL`
-if allocation fails
-
-XSince: REPLACEME</doc>
+if allocation fails</doc>
         <type name="font_t" c:type="hb_font_t*"/>
       </return-value>
       <parameters>
@@ -8457,23 +8455,19 @@ has one palette, this will be 0.</doc>
       </parameters>
     </function>
     <function name="font_set_face" c:identifier="hb_font_set_face" version="1.4.3" deprecated="1" deprecated-version="15.0.0">
-      <doc xml:space="preserve">Sets @face as the font-face value of @font.
-
-Font functions and their data may hold pointers into the old face,
-so the font functions of @font are released and replaced with the
-default ones for @face, as hb_font_create() would set up.  Other
-font properties, such as scale and variations, are kept.</doc>
+      <doc xml:space="preserve">This function does nothing. To use another face, create a new font
+with hb_font_create().</doc>
       <doc-deprecated xml:space="preserve">Use hb_font_create() instead.</doc-deprecated>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
       <parameters>
         <parameter name="font" transfer-ownership="none">
-          <doc xml:space="preserve">#hb_font_t to work upon</doc>
+          <doc xml:space="preserve">A font</doc>
           <type name="font_t" c:type="hb_font_t*"/>
         </parameter>
-        <parameter name="face" transfer-ownership="none">
-          <doc xml:space="preserve">The #hb_face_t to assign</doc>
+        <parameter name="face" transfer-ownership="none" nullable="1" allow-none="1">
+          <doc xml:space="preserve">A face</doc>
           <type name="face_t" c:type="hb_face_t*"/>
         </parameter>
       </parameters>
@@ -9026,9 +9020,10 @@ An #hb_font_t object created with hb_ft_font_create()
 is preconfigured for FreeType font functions and does not
 require this function to be used.
 
-Note that if you modify the underlying #hb_font_t after
-calling this function, you need to call hb_ft_hb_font_changed()
-to update the underlying FT_Face.
+Note that as of version 11.0.0, if you modify the underlying
+#hb_font_t after calling this function, HarfBuzz detects the
+change and updates the underlying FT_Face as needed; calling
+hb_ft_hb_font_changed() is no longer necessary.
 
 &lt;note&gt;Note: Internally, this function creates an FT_Face.
 &lt;/note&gt;</doc>
@@ -10967,7 +10962,7 @@ This function is like hb_ot_layout_get_baseline_with_fallback() but takes
         </parameter>
       </parameters>
     </function>
-    <function name="ot_layout_get_extender_glyphs" c:identifier="hb_ot_layout_get_extender_glyphs">
+    <function name="ot_layout_get_extender_glyphs" c:identifier="hb_ot_layout_get_extender_glyphs" version="15.2.0">
       <doc xml:space="preserve">Fetches extender glyphs for a given script and language. Extender glyphs
 are used in certain scripts to extend the length of a word for
 justification purposes, such as variants of tatweel (U+0640) for the
@@ -10976,9 +10971,7 @@ Arabic script.
 Only glyphs listed in the JSTF table are returned; clients can handle the
 default tatweel glyph separately.</doc>
       <return-value transfer-ownership="none">
-        <doc xml:space="preserve">Total number of extender glyphs for the given script.
-
-XSince: REPLACEME</doc>
+        <doc xml:space="preserve">Total number of extender glyphs for the given script.</doc>
         <type name="guint" c:type="unsigned"/>
       </return-value>
       <parameters>
@@ -15692,7 +15685,9 @@ stop 0, P1=color stop 1, P2=rotation reference) to the
 renderers.  P1' is the foot of P1 on the line through P0
 perpendicular to (P2 - P0); the resulting axis is the
 gradient's actual direction (perpendicular to the rotation
-line).  Degenerate (P0 == P2) passes through unchanged.</doc>
+line).  Degenerate (P0 == P2) passes through unchanged.  If
+P1 is on the line through P0 and P2, P1' is P0: the gradient
+is along no line.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -16971,8 +16966,11 @@ attached to the specified set.</doc>
         </parameter>
       </parameters>
     </function>
-    <function name="set_invert" c:identifier="hb_set_invert" version="3.0.0">
-      <doc xml:space="preserve">Inverts the contents of @set.</doc>
+    <function name="set_invert" c:identifier="hb_set_invert" version="0.9.10">
+      <doc xml:space="preserve">Inverts the contents of @set.
+
+This function was deprecated in 1.6.1 and became a no-op. It was
+restored in 2.9.1.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
