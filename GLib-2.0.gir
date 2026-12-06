@@ -29011,7 +29011,14 @@ since it must wait until poll() has been called before it knows whether
 any events need to be processed. It sets the returned timeout to -1 to
 indicate that it doesn't mind how long the poll() call blocks. In the
 check function, it tests the results of the poll() call to see if the
-required condition has been met, and returns %TRUE if so.</doc>
+required condition has been met, and returns %TRUE if so.
+
+For purely poll-driven sources (file descriptor/Win32 OS handle polling),
+defining custom @prepare and @check implementations is discouraged.
+The default behavior (set the functions to `NULL`) automatically checks the
+returned poll events (@revents). Custom @prepare and @check should only be
+implemented if the source manages additional non-poll conditions, such as
+internal user-space buffers or timeouts.</doc>
       <field name="prepare" writable="1">
         <doc xml:space="preserve">Called before all the file descriptors are polled. If
     the source can determine that it is ready here (without waiting for the
@@ -60771,8 +60778,9 @@ g_unichar_isxdigit()), its numeric value. Otherwise, -1.</doc>
     <function name="unicode_canonical_ordering" c:identifier="g_unicode_canonical_ordering">
       <doc xml:space="preserve">Computes the canonical ordering of a string in-place.
 This rearranges decomposed characters in the string
-according to their combining classes.  See the Unicode
-manual for more information.</doc>
+according to their combining classes.  See the [Unicode
+manual](https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-3/#G49591)
+for more information.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
