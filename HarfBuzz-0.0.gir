@@ -1187,7 +1187,7 @@ the selector that is selected by default.</doc>
           <type name="aat_layout_feature_type_t" c:type="hb_aat_layout_feature_type_t"/>
         </parameter>
         <parameter name="start_offset" transfer-ownership="none">
-          <doc xml:space="preserve">offset of the first feature type to retrieve</doc>
+          <doc xml:space="preserve">offset of the first selector to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="selector_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
@@ -1197,7 +1197,8 @@ the selector that is selected by default.</doc>
         </parameter>
         <parameter name="selectors" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
           <doc xml:space="preserve">
-            A buffer pointer. The selectors available for the feature type queries.</doc>
+            A buffer pointer. The selectors available for the feature type queries.
+            May be `NULL` only if @selector_count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="hb_aat_layout_feature_selector_info_t*">
             <type name="aat_layout_feature_selector_info_t" c:type="hb_aat_layout_feature_selector_info_t"/>
           </array>
@@ -1351,8 +1352,9 @@ the selector that is selected by default.</doc>
                 Output = the actual number of feature types returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="features" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">Array of feature types found</doc>
+        <parameter name="features" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">Array of feature types found.
+           May be `NULL` only if @feature_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_aat_layout_feature_type_t*">
             <type name="aat_layout_feature_type_t" c:type="hb_aat_layout_feature_type_t"/>
           </array>
@@ -1420,10 +1422,11 @@ in the `trak` table.</doc>
     </function>
     <function name="blob_create" c:identifier="hb_blob_create" version="0.9.2" introspectable="0">
       <doc xml:space="preserve">Creates a new "blob" object wrapping @data.  The @mode parameter is used
-to negotiate ownership and lifecycle of @data.</doc>
+to negotiate ownership and lifecycle of @data.
+Use hb_blob_create_or_fail() to get `NULL` on failure.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">New blob, or the empty blob if something failed or if @length is
-zero.  Destroy with hb_blob_destroy().</doc>
+        <doc xml:space="preserve">New blob, or hb_blob_get_empty() on failure or if @length is
+zero. Destroy with hb_blob_destroy().</doc>
         <type name="blob_t" c:type="hb_blob_t*"/>
       </return-value>
       <parameters>
@@ -1452,6 +1455,7 @@ zero.  Destroy with hb_blob_destroy().</doc>
     <function name="blob_create_from_file" c:identifier="hb_blob_create_from_file" version="1.7.7">
       <doc xml:space="preserve">Creates a new blob containing the data from the
 specified binary font file.
+Use hb_blob_create_from_file_or_fail() to get `NULL` on failure.
 
 The filename is passed directly to the system on all platforms,
 except on Windows, where the filename is interpreted as UTF-8.
@@ -1531,9 +1535,8 @@ is.
 
 Makes @parent immutable.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">New blob, or the empty blob if something failed or if
-@length is zero or @offset is beyond the end of @parent's data.  Destroy
-with hb_blob_destroy().</doc>
+        <doc xml:space="preserve">New blob, or hb_blob_get_empty() on failure or if the
+requested range contains no bytes. Destroy with hb_blob_destroy().</doc>
         <type name="blob_t" c:type="hb_blob_t*"/>
       </return-value>
       <parameters>
@@ -1934,9 +1937,18 @@ see hb_buffer_set_replacement_codepoint().</doc>
       </parameters>
     </function>
     <function name="buffer_allocation_successful" c:identifier="hb_buffer_allocation_successful" version="0.9.2">
-      <doc xml:space="preserve">Check if allocating memory for the buffer succeeded.</doc>
+      <doc xml:space="preserve">Returns `false` if @buffer encountered an allocation failure or exceeded
+an internal shaping limit. An adversarial font can exhaust the shaping
+budget even when memory is available. Applications displaying text should
+normally skip this check, render the available glyphs, and continue with
+the remaining text. Call this after adding text or shaping if you need
+to detect incomplete output.
+
+hb_buffer_clear_contents() and hb_buffer_reset() clear the failure on an
+allocated buffer. For hb_buffer_get_empty(), this function always returns
+`false`.</doc>
       <return-value transfer-ownership="none">
-        <doc xml:space="preserve">`true` if @buffer memory allocation succeeded, `false` otherwise.</doc>
+        <doc xml:space="preserve">`true` if @buffer has recorded no failure, `false` otherwise.</doc>
         <type name="bool_t" c:type="hb_bool_t"/>
       </return-value>
       <parameters>
@@ -2071,7 +2083,7 @@ do not need to maintain such backward compatibility are recommended to use
 A newly allocated #hb_buffer_t with a reference count of 1. The initial
 reference count should be released with hb_buffer_destroy() when you are done
 using the #hb_buffer_t. This function never returns `NULL`. If memory cannot
-be allocated, a special #hb_buffer_t object will be returned on which
+be allocated, this function returns hb_buffer_get_empty(), for which
 hb_buffer_allocation_successful() returns `false`.</doc>
         <type name="buffer_t" c:type="hb_buffer_t*"/>
       </return-value>
@@ -2081,7 +2093,8 @@ hb_buffer_allocation_successful() returns `false`.</doc>
 difference is that the buffer is configured similarly to @src.</doc>
       <return-value transfer-ownership="full">
         <doc xml:space="preserve">
-A newly allocated #hb_buffer_t, similar to hb_buffer_create().</doc>
+A newly allocated #hb_buffer_t, or hb_buffer_get_empty() on allocation
+failure.</doc>
         <type name="buffer_t" c:type="hb_buffer_t*"/>
       </return-value>
       <parameters>
@@ -2448,11 +2461,13 @@ characters (before shaping), or contain glyphs (the result of shaping).</doc>
     </function>
     <function name="buffer_get_glyph_infos" c:identifier="hb_buffer_get_glyph_infos" version="0.9.2">
       <doc xml:space="preserve">Returns @buffer glyph information array.  Returned pointer
-is valid as long as @buffer contents are not modified.</doc>
+is valid as long as @buffer contents are not modified and
+hb_buffer_pre_allocate() is not called on it.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">
 The @buffer glyph information array.
-The value valid as long as buffer has not been modified.</doc>
+The value valid as long as buffer has not been modified
+or pre-allocated.</doc>
         <array length="1" zero-terminated="0" c:type="hb_glyph_info_t*">
           <type name="glyph_info_t" c:type="hb_glyph_info_t"/>
         </array>
@@ -2470,7 +2485,8 @@ The value valid as long as buffer has not been modified.</doc>
     </function>
     <function name="buffer_get_glyph_positions" c:identifier="hb_buffer_get_glyph_positions" version="0.9.2">
       <doc xml:space="preserve">Returns @buffer glyph position array.  Returned pointer
-is valid as long as @buffer contents are not modified.
+is valid as long as @buffer contents are not modified and
+hb_buffer_pre_allocate() is not called on it.
 
 If buffer did not have positions before, the positions will be
 initialized to zeros, unless this function is called from
@@ -2479,7 +2495,8 @@ in which case `NULL` is returned.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">
 The @buffer glyph position array.
-The value valid as long as buffer has not been modified.</doc>
+The value valid as long as buffer has not been modified
+or pre-allocated.</doc>
         <array length="1" zero-terminated="0" c:type="hb_glyph_position_t*">
           <type name="glyph_position_t" c:type="hb_glyph_position_t"/>
         </array>
@@ -2741,7 +2758,12 @@ The resulting clusters should behave identical to pre-reordering clusters.
       </parameters>
     </function>
     <function name="buffer_pre_allocate" c:identifier="hb_buffer_pre_allocate" version="0.9.2">
-      <doc xml:space="preserve">Pre allocates memory for @buffer to fit at least @size number of items.</doc>
+      <doc xml:space="preserve">Pre allocates memory for @buffer to fit at least @size number of items.
+
+This can move the arrays of @buffer.  Pointers returned earlier by
+hb_buffer_get_glyph_infos() and hb_buffer_get_glyph_positions() are
+then no longer valid, even though the contents of @buffer have not
+changed, and must be fetched again.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">`true` if @buffer memory allocation succeeded, `false` otherwise</doc>
         <type name="bool_t" c:type="hb_bool_t"/>
@@ -3603,12 +3625,13 @@ color stops are sorted by their offset before they are used.</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">Input = the maximum number of feature tags to return;
-    Output = the actual number of feature tags returned (may be zero)</doc>
+          <doc xml:space="preserve">Input = the maximum number of color stops to return;
+    Output = the actual number of color stops returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
         <parameter name="color_stops" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
-          <doc xml:space="preserve">Array of #hb_color_stop_t to populate</doc>
+          <doc xml:space="preserve">Array of #hb_color_stop_t to populate.
+    May be `NULL` only if @count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_color_stop_t*">
             <type name="color_stop_t" c:type="hb_color_stop_t"/>
           </array>
@@ -3616,7 +3639,12 @@ color stops are sorted by their offset before they are used.</doc>
       </parameters>
     </function>
     <callback name="color_line_get_color_stops_func_t" c:type="hb_color_line_get_color_stops_func_t" version="7.0.0">
-      <doc xml:space="preserve">A virtual method for the #hb_color_line_t to fetch color stops.</doc>
+      <doc xml:space="preserve">A virtual method for the #hb_color_line_t to fetch color stops.
+
+hb_color_line_get_color_stops() hands on the arguments it was called with,
+after setting the count to zero if @color_stops is `NULL`.  So the method is
+handed a `NULL` @color_stops only with a `NULL` or zero @count.  If @count is
+`NULL`, it writes nothing and only returns the total.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">the total number of color stops in @color_line</doc>
         <type name="guint" c:type="unsigned int"/>
@@ -3635,12 +3663,13 @@ color stops are sorted by their offset before they are used.</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">Input = the maximum number of feature tags to return;
-    Output = the actual number of feature tags returned (may be zero)</doc>
+          <doc xml:space="preserve">Input = the maximum number of color stops to return;
+    Output = the actual number of color stops returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
         <parameter name="color_stops" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
-          <doc xml:space="preserve">Array of #hb_color_stop_t to populate</doc>
+          <doc xml:space="preserve">Array of #hb_color_stop_t to populate.
+    `NULL` only if @count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="hb_color_stop_t*">
             <type name="color_stop_t" c:type="hb_color_stop_t"/>
           </array>
@@ -4009,8 +4038,7 @@ operation.</doc>
 A newly allocated #hb_draw_funcs_t with a reference count of 1. The initial
 reference count should be released with hb_draw_funcs_destroy when you are
 done using the #hb_draw_funcs_t. This function never returns `NULL`. If
-memory cannot be allocated, a special singleton #hb_draw_funcs_t object will
-be returned.</doc>
+memory cannot be allocated, it returns hb_draw_funcs_get_empty().</doc>
         <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
       </return-value>
     </function>
@@ -4096,7 +4124,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_close_path_func" c:identifier="hb_draw_funcs_set_close_path_func" version="4.0.0">
-      <doc xml:space="preserve">Sets close-path callback to the draw functions object.</doc>
+      <doc xml:space="preserve">Sets close-path callback to the draw functions object.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4105,7 +4136,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">close-path callback</doc>
           <type name="draw_close_path_func_t" c:type="hb_draw_close_path_func_t"/>
         </parameter>
@@ -4120,7 +4151,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_cubic_to_func" c:identifier="hb_draw_funcs_set_cubic_to_func" version="4.0.0">
-      <doc xml:space="preserve">Sets cubic-to callback to the draw functions object.</doc>
+      <doc xml:space="preserve">Sets cubic-to callback to the draw functions object.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4129,7 +4163,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">cubic-to callback</doc>
           <type name="draw_cubic_to_func_t" c:type="hb_draw_cubic_to_func_t"/>
         </parameter>
@@ -4144,7 +4178,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_get_budget_func" c:identifier="hb_draw_funcs_set_get_budget_func" version="14.5.0">
-      <doc xml:space="preserve">Sets the budget-policy getter callback.</doc>
+      <doc xml:space="preserve">Sets the budget-policy getter callback.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4153,7 +4190,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">budget getter</doc>
           <type name="draw_get_budget_func_t" c:type="hb_draw_get_budget_func_t"/>
         </parameter>
@@ -4168,7 +4205,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_get_budget_remaining_func" c:identifier="hb_draw_funcs_set_get_budget_remaining_func" version="14.5.0">
-      <doc xml:space="preserve">Sets the live-budget getter callback.</doc>
+      <doc xml:space="preserve">Sets the live-budget getter callback.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4177,7 +4217,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">live-budget getter</doc>
           <type name="draw_get_budget_remaining_func_t" c:type="hb_draw_get_budget_remaining_func_t"/>
         </parameter>
@@ -4192,7 +4232,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_line_to_func" c:identifier="hb_draw_funcs_set_line_to_func" version="4.0.0">
-      <doc xml:space="preserve">Sets line-to callback to the draw functions object.</doc>
+      <doc xml:space="preserve">Sets line-to callback to the draw functions object.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4201,7 +4244,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">line-to callback</doc>
           <type name="draw_line_to_func_t" c:type="hb_draw_line_to_func_t"/>
         </parameter>
@@ -4216,7 +4259,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_move_to_func" c:identifier="hb_draw_funcs_set_move_to_func" version="4.0.0">
-      <doc xml:space="preserve">Sets move-to callback to the draw functions object.</doc>
+      <doc xml:space="preserve">Sets move-to callback to the draw functions object.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4225,7 +4271,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">move-to callback</doc>
           <type name="draw_move_to_func_t" c:type="hb_draw_move_to_func_t"/>
         </parameter>
@@ -4240,7 +4286,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_quadratic_to_func" c:identifier="hb_draw_funcs_set_quadratic_to_func" version="4.0.0">
-      <doc xml:space="preserve">Sets quadratic-to callback to the draw functions object.</doc>
+      <doc xml:space="preserve">Sets quadratic-to callback to the draw functions object.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4249,7 +4298,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">quadratic-to callback</doc>
           <type name="draw_quadratic_to_func_t" c:type="hb_draw_quadratic_to_func_t"/>
         </parameter>
@@ -4264,7 +4313,10 @@ The referenced #hb_draw_funcs_t.</doc>
       </parameters>
     </function>
     <function name="draw_funcs_set_set_budget_func" c:identifier="hb_draw_funcs_set_set_budget_func" version="14.5.0">
-      <doc xml:space="preserve">Sets the budget setter callback.</doc>
+      <doc xml:space="preserve">Sets the budget setter callback.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -4273,7 +4325,7 @@ The referenced #hb_draw_funcs_t.</doc>
           <doc xml:space="preserve">draw functions object</doc>
           <type name="draw_funcs_t" c:type="hb_draw_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">budget setter</doc>
           <type name="draw_set_budget_func_t" c:type="hb_draw_set_budget_func_t"/>
         </parameter>
@@ -4846,7 +4898,8 @@ be created using hb_face_builder_create().  A face can hold at most
 After tables are added to the face, it can be compiled to a binary
 font file by calling hb_face_reference_blob().</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">New face.</doc>
+        <doc xml:space="preserve">New face, or hb_face_get_empty() on
+allocation failure.</doc>
         <type name="face_t" c:type="hb_face_t*"/>
       </return-value>
     </function>
@@ -4962,7 +5015,8 @@ them to the #hb_set_t set @out.</doc>
     </function>
     <function name="face_create" c:identifier="hb_face_create" version="0.9.2">
       <doc xml:space="preserve">Constructs a new face object from the specified blob and
-a face index into that blob.
+a face index into that blob. Use hb_face_create_or_fail() to get
+`NULL` if the requested face is missing or cannot be allocated.
 
 The face index is used for blobs of file formats such as TTC and
 DFont that can contain more than one face.  Face indices within
@@ -4976,7 +5030,8 @@ The unmodified @index can be accessed via hb_face_get_index().&lt;/note&gt;
 hb_font_create() to load named-instances in variable fonts.  See
 hb_font_create() for details.&lt;/note&gt;</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The new face object</doc>
+        <doc xml:space="preserve">The new face object, or hb_face_get_empty()
+on allocation failure</doc>
         <type name="face_t" c:type="hb_face_t*"/>
       </return-value>
       <parameters>
@@ -5000,7 +5055,8 @@ hb_face_set_get_table_tags_func() function and setting the appropriate callback.
 Creates a new face object from the specified @user_data and @reference_table_func,
 with the @destroy callback.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The new face object</doc>
+        <doc xml:space="preserve">The new face object, or hb_face_get_empty()
+if @reference_table_func is `NULL` or the face cannot be allocated.</doc>
         <type name="face_t" c:type="hb_face_t*"/>
       </return-value>
       <parameters>
@@ -5023,7 +5079,8 @@ with the @destroy callback.</doc>
 followed by hb_face_create_or_fail().</doc>
       <return-value transfer-ownership="full">
         <doc xml:space="preserve">The new face object, or `NULL` if
-no face is found at the specified index or the file cannot be read.</doc>
+the file cannot be read, no face is found at the specified index,
+or allocation fails.</doc>
         <type name="face_t" c:type="hb_face_t*"/>
       </return-value>
       <parameters>
@@ -5070,7 +5127,7 @@ the file cannot be read or the loader fails to load the face.</doc>
 contains no usable font face at the specified index.</doc>
       <return-value transfer-ownership="full">
         <doc xml:space="preserve">The new face object, or `NULL` if
-no face is found at the specified index.</doc>
+no face is found at the specified index or allocation fails.</doc>
         <type name="face_t" c:type="hb_face_t*"/>
       </return-value>
       <parameters>
@@ -5177,13 +5234,14 @@ begin at the offset provided</doc>
           <doc xml:space="preserve">The index of first table tag to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="table_count" direction="out" caller-allocates="0" transfer-ownership="full">
+        <parameter name="table_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of table tags to return;
                Output = the actual number of table tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="table_tags" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of table tags found</doc>
+        <parameter name="table_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of table tags found.
+             May be `NULL` only if @table_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -5617,7 +5675,8 @@ of a variable font, instead of the default-instance.  This allows
 specifying which named-instance to load by default when creating the
 face.&lt;/note&gt;</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The new font object</doc>
+        <doc xml:space="preserve">The new font object, or hb_font_get_empty()
+if the font object cannot be allocated.</doc>
         <type name="font_t" c:type="hb_font_t*"/>
       </return-value>
       <parameters>
@@ -5631,7 +5690,8 @@ face.&lt;/note&gt;</doc>
       <doc xml:space="preserve">Constructs a sub-font font object from the specified @parent font,
 replicating the parent's properties.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The new sub-font font object</doc>
+        <doc xml:space="preserve">The new sub-font, or hb_font_get_empty()
+if the font object cannot be allocated.</doc>
         <type name="font_t" c:type="hb_font_t*"/>
       </return-value>
       <parameters>
@@ -5852,7 +5912,8 @@ negative, in coordinate systems that grow up.</doc>
     <function name="font_funcs_create" c:identifier="hb_font_funcs_create" version="0.9.2">
       <doc xml:space="preserve">Creates a new #hb_font_funcs_t structure of font functions.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The font-functions structure</doc>
+        <doc xml:space="preserve">The font-functions structure, or
+hb_font_funcs_get_empty() on allocation failure.</doc>
         <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
       </return-value>
     </function>
@@ -5934,7 +5995,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_draw_glyph_func" c:identifier="hb_font_funcs_set_draw_glyph_func" version="7.0.0" deprecated="1" deprecated-version="11.2.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_draw_glyph_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_draw_glyph_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <doc-deprecated xml:space="preserve">Use hb_font_funcs_set_draw_glyph_or_fail_func instead.</doc-deprecated>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
@@ -5944,7 +6009,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_draw_glyph_func_t" c:type="hb_font_draw_glyph_func_t"/>
         </parameter>
@@ -5959,7 +6024,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_draw_glyph_or_fail_func" c:identifier="hb_font_funcs_set_draw_glyph_or_fail_func" version="11.2.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_draw_glyph_or_fail_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_draw_glyph_or_fail_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -5968,7 +6037,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_draw_glyph_or_fail_func_t" c:type="hb_font_draw_glyph_or_fail_func_t"/>
         </parameter>
@@ -5983,7 +6052,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_font_h_extents_func" c:identifier="hb_font_funcs_set_font_h_extents_func" version="1.1.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_font_h_extents_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_font_h_extents_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -5992,7 +6065,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_font_h_extents_func_t" c:type="hb_font_get_font_h_extents_func_t"/>
         </parameter>
@@ -6007,7 +6080,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_font_v_extents_func" c:identifier="hb_font_funcs_set_font_v_extents_func" version="1.1.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_font_v_extents_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_font_v_extents_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6016,7 +6093,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_font_v_extents_func_t" c:type="hb_font_get_font_v_extents_func_t"/>
         </parameter>
@@ -6031,7 +6108,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_contour_point_func" c:identifier="hb_font_funcs_set_glyph_contour_point_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_contour_point_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_contour_point_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6040,7 +6121,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_contour_point_func_t" c:type="hb_font_get_glyph_contour_point_func_t"/>
         </parameter>
@@ -6055,7 +6136,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_extents_func" c:identifier="hb_font_funcs_set_glyph_extents_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_extents_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_extents_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6064,7 +6149,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_extents_func_t" c:type="hb_font_get_glyph_extents_func_t"/>
         </parameter>
@@ -6079,7 +6164,11 @@ attached to the specified font-functions structure.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_from_name_func" c:identifier="hb_font_funcs_set_glyph_from_name_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_from_name_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_from_name_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6088,7 +6177,7 @@ attached to the specified font-functions structure.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_from_name_func_t" c:type="hb_font_get_glyph_from_name_func_t"/>
         </parameter>
@@ -6104,7 +6193,11 @@ attached to the specified font-functions structure.</doc>
     </function>
     <function name="font_funcs_set_glyph_func" c:identifier="hb_font_funcs_set_glyph_func" version="0.9.2" deprecated="1" deprecated-version="1.2.3">
       <doc xml:space="preserve">Deprecated.  Use hb_font_funcs_set_nominal_glyph_func() and
-hb_font_funcs_set_variation_glyph_func() instead.</doc>
+hb_font_funcs_set_variation_glyph_func() instead.
+
+If @func is `NULL`, the default implementations of both are restored,
+which defer to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6113,7 +6206,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">The font-functions structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">callback function</doc>
           <type name="font_get_glyph_func_t" c:type="hb_font_get_glyph_func_t"/>
         </parameter>
@@ -6128,7 +6221,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_h_advance_func" c:identifier="hb_font_funcs_set_glyph_h_advance_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_advance_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_advance_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6137,7 +6234,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_h_advance_func_t" c:type="hb_font_get_glyph_h_advance_func_t"/>
         </parameter>
@@ -6152,7 +6249,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_h_advances_func" c:identifier="hb_font_funcs_set_glyph_h_advances_func" version="1.8.6">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_advances_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_advances_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6161,7 +6262,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_h_advances_func_t" c:type="hb_font_get_glyph_h_advances_func_t"/>
         </parameter>
@@ -6176,7 +6277,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_h_kerning_func" c:identifier="hb_font_funcs_set_glyph_h_kerning_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_kerning_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_kerning_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6185,7 +6290,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_h_kerning_func_t" c:type="hb_font_get_glyph_h_kerning_func_t"/>
         </parameter>
@@ -6200,7 +6305,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_h_origin_func" c:identifier="hb_font_funcs_set_glyph_h_origin_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_origin_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_origin_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6209,7 +6318,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_h_origin_func_t" c:type="hb_font_get_glyph_h_origin_func_t"/>
         </parameter>
@@ -6224,7 +6333,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_h_origins_func" c:identifier="hb_font_funcs_set_glyph_h_origins_func" version="11.3.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_origins_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_h_origins_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6233,7 +6346,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_h_origins_func_t" c:type="hb_font_get_glyph_h_origins_func_t"/>
         </parameter>
@@ -6248,7 +6361,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_name_func" c:identifier="hb_font_funcs_set_glyph_name_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_name_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_name_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6257,7 +6374,7 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_name_func_t" c:type="hb_font_get_glyph_name_func_t"/>
         </parameter>
@@ -6273,7 +6390,11 @@ hb_font_funcs_set_variation_glyph_func() instead.</doc>
     </function>
     <function name="font_funcs_set_glyph_shape_func" c:identifier="hb_font_funcs_set_glyph_shape_func" version="4.0.0" deprecated="1" deprecated-version="7.0.0">
       <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_shape_func_t,
-which is the same as #hb_font_draw_glyph_func_t.</doc>
+which is the same as #hb_font_draw_glyph_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <doc-deprecated xml:space="preserve">Use hb_font_funcs_set_draw_glyph_func() instead</doc-deprecated>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
@@ -6283,7 +6404,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_shape_func_t" c:type="hb_font_get_glyph_shape_func_t"/>
         </parameter>
@@ -6298,7 +6419,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_v_advance_func" c:identifier="hb_font_funcs_set_glyph_v_advance_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_advance_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_advance_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6307,7 +6432,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_v_advance_func_t" c:type="hb_font_get_glyph_v_advance_func_t"/>
         </parameter>
@@ -6322,7 +6447,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_v_advances_func" c:identifier="hb_font_funcs_set_glyph_v_advances_func" version="1.8.6">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_advances_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_advances_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6331,7 +6460,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_v_advances_func_t" c:type="hb_font_get_glyph_v_advances_func_t"/>
         </parameter>
@@ -6346,7 +6475,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_v_kerning_func" c:identifier="hb_font_funcs_set_glyph_v_kerning_func" version="0.9.2" deprecated="1" deprecated-version="2.0.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_kerning_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_kerning_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6355,7 +6488,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_v_kerning_func_t" c:type="hb_font_get_glyph_v_kerning_func_t"/>
         </parameter>
@@ -6370,7 +6503,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_v_origin_func" c:identifier="hb_font_funcs_set_glyph_v_origin_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_origin_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_origin_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6379,7 +6516,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_v_origin_func_t" c:type="hb_font_get_glyph_v_origin_func_t"/>
         </parameter>
@@ -6394,7 +6531,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_glyph_v_origins_func" c:identifier="hb_font_funcs_set_glyph_v_origins_func" version="11.3.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_origins_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_glyph_v_origins_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6403,7 +6544,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_glyph_v_origins_func_t" c:type="hb_font_get_glyph_v_origins_func_t"/>
         </parameter>
@@ -6418,7 +6559,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_nominal_glyph_func" c:identifier="hb_font_funcs_set_nominal_glyph_func" version="1.2.3">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_nominal_glyph_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_nominal_glyph_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6427,7 +6572,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_nominal_glyph_func_t" c:type="hb_font_get_nominal_glyph_func_t"/>
         </parameter>
@@ -6442,7 +6587,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_nominal_glyphs_func" c:identifier="hb_font_funcs_set_nominal_glyphs_func" version="2.0.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_nominal_glyphs_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_nominal_glyphs_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6451,7 +6600,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_nominal_glyphs_func_t" c:type="hb_font_get_nominal_glyphs_func_t"/>
         </parameter>
@@ -6466,7 +6615,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_paint_glyph_func" c:identifier="hb_font_funcs_set_paint_glyph_func" version="7.0.0" deprecated="1" deprecated-version="11.2.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_paint_glyph_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_paint_glyph_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <doc-deprecated xml:space="preserve">Use hb_font_funcs_set_paint_glyph_or_fail_func() instead.</doc-deprecated>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
@@ -6476,7 +6629,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_paint_glyph_func_t" c:type="hb_font_paint_glyph_func_t"/>
         </parameter>
@@ -6491,7 +6644,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_paint_glyph_or_fail_func" c:identifier="hb_font_funcs_set_paint_glyph_or_fail_func" version="11.2.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_paint_glyph_or_fail_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_paint_glyph_or_fail_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6500,7 +6657,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_paint_glyph_or_fail_func_t" c:type="hb_font_paint_glyph_or_fail_func_t"/>
         </parameter>
@@ -6544,7 +6701,11 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
       </parameters>
     </function>
     <function name="font_funcs_set_variation_glyph_func" c:identifier="hb_font_funcs_set_variation_glyph_func" version="1.2.3">
-      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_variation_glyph_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_font_get_variation_glyph_func_t.
+
+If @func is `NULL`, the default implementation is restored, which
+defers to the parent font.  @destroy is then called on @user_data
+right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -6553,7 +6714,7 @@ which is the same as #hb_font_draw_glyph_func_t.</doc>
           <doc xml:space="preserve">A font-function structure</doc>
           <type name="font_funcs_t" c:type="hb_font_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="font_get_variation_glyph_func_t" c:type="hb_font_get_variation_glyph_func_t"/>
         </parameter>
@@ -9093,7 +9254,12 @@ the underlying FT_Face as needed.</doc>
       </parameters>
     </function>
     <callback name="get_table_tags_func_t" c:type="hb_get_table_tags_func_t" version="10.0.0">
-      <doc xml:space="preserve">Callback function for hb_face_get_table_tags().</doc>
+      <doc xml:space="preserve">Callback function for hb_face_get_table_tags().
+
+hb_face_get_table_tags() hands on the arguments it was called with, after
+setting the count to zero if @table_tags is `NULL`.  So the callback is
+handed a `NULL` @table_tags only with a `NULL` or zero @table_count.  If
+@table_count is `NULL`, it writes nothing and only returns the total.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">Total number of tables, or zero if it is not possible to list</doc>
         <type name="guint" c:type="unsigned int"/>
@@ -9107,13 +9273,14 @@ the underlying FT_Face as needed.</doc>
           <doc xml:space="preserve">The index of first table tag to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="table_count" direction="out" caller-allocates="0" transfer-ownership="full">
+        <parameter name="table_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of table tags to return;
                Output = the actual number of table tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="table_tags" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of table tags found</doc>
+        <parameter name="table_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of table tags found.
+             `NULL` only if @table_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -9128,7 +9295,8 @@ the underlying FT_Face as needed.</doc>
       <doc xml:space="preserve">Creates an #hb_blob_t blob from the specified
 GBytes data structure.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">the new #hb_blob_t blob object</doc>
+        <doc xml:space="preserve">The new blob, or hb_blob_get_empty()
+if @gbytes is empty or blob creation fails.</doc>
         <type name="blob_t" c:type="hb_blob_t*"/>
       </return-value>
       <parameters>
@@ -9548,7 +9716,7 @@ conditionally based on those versions, again, at compile- or run-time.</doc>
     </docsection>
     <function name="language_from_string" c:identifier="hb_language_from_string" version="0.9.2">
       <doc xml:space="preserve">Converts @str representing a BCP 47 language tag to the corresponding
-#hb_language_t.</doc>
+#hb_language_t. At most 255 bytes of the tag are used.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">
 The #hb_language_t corresponding to the BCP 47 language tag.</doc>
@@ -9651,7 +9819,7 @@ compile-time. Typically just malloc().</doc>
       </parameters>
     </function>
     <function name="map_allocation_successful" c:identifier="hb_map_allocation_successful" version="1.7.7">
-      <doc xml:space="preserve">Tests whether memory allocation for a set was successful.</doc>
+      <doc xml:space="preserve">Tests whether memory allocation for @map was successful.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">`true` if allocation succeeded, `false` otherwise</doc>
         <type name="bool_t" c:type="hb_bool_t"/>
@@ -9676,9 +9844,12 @@ compile-time. Typically just malloc().</doc>
       </parameters>
     </function>
     <function name="map_copy" c:identifier="hb_map_copy" version="4.4.0">
-      <doc xml:space="preserve">Allocate a copy of @map.</doc>
+      <doc xml:space="preserve">Allocate a copy of @map.
+Use hb_map_allocation_successful() on the result to check whether its
+entries were copied successfully.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">Newly-allocated map.</doc>
+        <doc xml:space="preserve">A copy of @map, or hb_map_get_empty()
+if the map object cannot be allocated.</doc>
         <type name="map_t" c:type="hb_map_t*"/>
       </return-value>
       <parameters>
@@ -9691,7 +9862,8 @@ compile-time. Typically just malloc().</doc>
     <function name="map_create" c:identifier="hb_map_create" version="1.7.7">
       <doc xml:space="preserve">Creates a new, initially empty map.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The new #hb_map_t</doc>
+        <doc xml:space="preserve">The new #hb_map_t, or hb_map_get_empty()
+on allocation failure.</doc>
         <type name="map_t" c:type="hb_map_t*"/>
       </return-value>
     </function>
@@ -10116,8 +10288,9 @@ face. The list returned will begin at the offset provided.</doc>
         Output = the actual number of layers returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="layers" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">The array of layers found</doc>
+        <parameter name="layers" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of layers found.
+         May be `NULL` only if @layer_count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="hb_ot_color_layer_t*">
             <type name="ot_color_layer_t" c:type="hb_ot_color_layer_t"/>
           </array>
@@ -10355,8 +10528,9 @@ section for details.</doc>
               Output = the actual number of colors returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="colors" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of #hb_color_t records found</doc>
+        <parameter name="colors" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of #hb_color_t records found.
+         May be `NULL` only if @color_count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="hb_color_t*">
             <type name="color_t" c:type="hb_color_t"/>
           </array>
@@ -10646,15 +10820,16 @@ list of features is provided, all features will be queried.</doc>
           <doc xml:space="preserve">offset of the first character to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="char_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="char_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of characters to return;
              Output = the actual number of characters returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="characters" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
+        <parameter name="characters" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
           <doc xml:space="preserve">A buffer pointer.
              The Unicode codepoints of the characters for which this feature provides
-              glyph variants.</doc>
+              glyph variants.
+             May be `NULL` only if @char_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_codepoint_t*">
             <type name="codepoint_t" c:type="hb_codepoint_t"/>
           </array>
@@ -10686,13 +10861,14 @@ begin at the offset provided.</doc>
           <doc xml:space="preserve">offset of the first lookup to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="lookup_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="lookup_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of lookups to return;
                Output = the actual number of lookups returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="lookup_indexes" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of lookup indexes found for the query</doc>
+        <parameter name="lookup_indexes" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of lookup indexes found for the query.
+                 May be `NULL` only if @lookup_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="unsigned int*">
             <type name="guint" c:type="unsigned int"/>
           </array>
@@ -10776,13 +10952,14 @@ variations index. The list returned will begin at the offset provided.</doc>
           <doc xml:space="preserve">offset of the first lookup to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="lookup_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="lookup_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of lookups to return;
                Output = the actual number of lookups returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="lookup_indexes" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of lookups found for the query</doc>
+        <parameter name="lookup_indexes" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of lookups found for the query.
+                 May be `NULL` only if @lookup_count is `NULL` or zero.</doc>
           <array length="5" zero-terminated="0" c:type="unsigned int*">
             <type name="guint" c:type="unsigned int"/>
           </array>
@@ -10811,13 +10988,14 @@ Useful if the client program wishes to cache the list.</doc>
           <doc xml:space="preserve">offset of the first attachment point to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="point_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="point_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of attachment points to return;
               Output = the actual number of attachment points returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="point_array" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of attachment points found for the query</doc>
+        <parameter name="point_array" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of attachment points found for the query.
+              May be `NULL` only if @point_count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="unsigned int*">
             <type name="guint" c:type="unsigned int"/>
           </array>
@@ -10991,14 +11169,15 @@ default tatweel glyph separately.</doc>
           <doc xml:space="preserve">offset of the first extender glyph to retrieve</doc>
           <type name="guint" c:type="unsigned"/>
         </parameter>
-        <parameter name="glyphs_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="glyphs_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of extender glyphs to return;
                Output = the actual number of extender glyphs returned (may be zero).</doc>
           <type name="guint" c:type="unsigned*"/>
         </parameter>
-        <parameter name="glyphs" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
+        <parameter name="glyphs" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
           <doc xml:space="preserve">A glyphs buffer.
-         Extender glyphs associated with the script tag.</doc>
+         Extender glyphs associated with the script tag.
+         May be `NULL` only if @glyphs_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_codepoint_t*">
             <type name="codepoint_t" c:type="hb_codepoint_t"/>
           </array>
@@ -11164,13 +11343,14 @@ be fixed up for kerning that may be applied to the ligature glyph.</doc>
           <doc xml:space="preserve">offset of the first caret position to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="caret_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="caret_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of caret positions to return;
               Output = the actual number of caret positions returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="caret_array" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of caret positions found for the query</doc>
+        <parameter name="caret_array" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of caret positions found for the query.
+              May be `NULL` only if @caret_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_position_t*">
             <type name="position_t" c:type="hb_position_t"/>
           </array>
@@ -11334,16 +11514,17 @@ returned will begin at the offset provided.</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="start_offset" transfer-ownership="none">
-          <doc xml:space="preserve">offset of the first feature tag to retrieve</doc>
+          <doc xml:space="preserve">offset of the first feature index to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="feature_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">Input = the maximum number of feature tags to return;
-                Output: the actual number of feature tags returned (may be zero)</doc>
+        <parameter name="feature_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
+          <doc xml:space="preserve">Input = the maximum number of feature indexes to return;
+                Output = the actual number of feature indexes returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="feature_indexes" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of feature indexes found for the query</doc>
+        <parameter name="feature_indexes" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of feature indexes found for the query.
+                  May be `NULL` only if @feature_count is `NULL` or zero.</doc>
           <array length="5" zero-terminated="0" c:type="unsigned int*">
             <type name="guint" c:type="unsigned int"/>
           </array>
@@ -11379,13 +11560,14 @@ returned will begin at the offset provided.</doc>
           <doc xml:space="preserve">offset of the first feature tag to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="feature_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="feature_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of feature tags to return;
                 Output = the actual number of feature tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="feature_tags" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of #hb_tag_t feature tags found for the query</doc>
+        <parameter name="feature_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of #hb_tag_t feature tags found for the query.
+               May be `NULL` only if @feature_count is `NULL` or zero.</doc>
           <array length="5" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -11559,14 +11741,15 @@ glyph substitutions, this function fetches the substituted glyph.</doc>
           <doc xml:space="preserve">starting offset.</doc>
           <type name="guint" c:type="unsigned"/>
         </parameter>
-        <parameter name="alternate_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="alternate_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of alternate glyphs to return;
                   Output = the actual number of alternate glyphs returned (may be zero).</doc>
           <type name="guint" c:type="unsigned*"/>
         </parameter>
-        <parameter name="alternate_glyphs" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
+        <parameter name="alternate_glyphs" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
           <doc xml:space="preserve">A glyphs buffer.
-                   Alternate glyphs associated with the glyph id.</doc>
+                   Alternate glyphs associated with the glyph id.
+                   May be `NULL` only if @alternate_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_codepoint_t*">
             <type name="codepoint_t" c:type="hb_codepoint_t"/>
           </array>
@@ -11726,13 +11909,14 @@ the specified script index. The list returned will begin at the offset provided.
           <doc xml:space="preserve">offset of the first language tag to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="language_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="language_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of language tags to return;
                  Output = the actual number of language tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="language_tags" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">Array of language tags found in the table</doc>
+        <parameter name="language_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">Array of language tags found in the table.
+                May be `NULL` only if @language_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -11925,13 +12109,14 @@ script/language-system pairs of the table.</doc>
           <doc xml:space="preserve">offset of the first feature tag to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="feature_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="feature_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of feature tags to return;
                 Output = the actual number of feature tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="feature_tags" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">Array of feature tags found in the table</doc>
+        <parameter name="feature_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">Array of feature tags found in the table.
+               May be `NULL` only if @feature_count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -11976,13 +12161,14 @@ or GPOS table. The list returned will begin at the offset provided.</doc>
           <doc xml:space="preserve">offset of the first script tag to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="script_count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+        <parameter name="script_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of script tags to return;
                Output = the actual number of script tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="script_tags" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of #hb_tag_t script tags found for the query</doc>
+        <parameter name="script_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of #hb_tag_t script tags found for the query.
+              May be `NULL` only if @script_count is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -12255,13 +12441,14 @@ considered.&lt;/note&gt;</doc>
           <doc xml:space="preserve">offset of the first glyph part to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="parts_count" direction="out" caller-allocates="0" transfer-ownership="full">
+        <parameter name="parts_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = maximum number of glyph parts to return;
               Output = actual number of parts returned</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="parts" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">the glyph parts returned</doc>
+        <parameter name="parts" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">the glyph parts returned.
+        May be `NULL` only if @parts_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_ot_math_glyph_part_t*">
             <type name="ot_math_glyph_part_t" c:type="hb_ot_math_glyph_part_t"/>
           </array>
@@ -12362,8 +12549,9 @@ actually comes from the font; its corresponding
                                     Output = the actual number of kern entries returned</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="kern_entries" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">array of kern entries returned</doc>
+        <parameter name="kern_entries" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">array of kern entries returned.
+               May be `NULL` only if @entries_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_ot_math_kern_entry_t*">
             <type name="ot_math_kern_entry_t" c:type="hb_ot_math_kern_entry_t"/>
           </array>
@@ -12425,13 +12613,14 @@ considered.&lt;/note&gt;</doc>
           <doc xml:space="preserve">offset of the first variant to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="variants_count" direction="out" caller-allocates="0" transfer-ownership="full">
+        <parameter name="variants_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of variants to return;
                           Output = the actual number of variants returned</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="variants" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">array of variants returned</doc>
+        <parameter name="variants" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">array of variants returned.
+           May be `NULL` only if @variants_count is `NULL` or zero.</doc>
           <array length="4" zero-terminated="0" c:type="hb_ot_math_glyph_variant_t*">
             <type name="ot_math_glyph_variant_t" c:type="hb_ot_math_glyph_variant_t"/>
           </array>
@@ -12563,9 +12752,9 @@ of a glyph.</doc>
       </member>
     </enumeration>
     <function name="ot_meta_get_entry_tags" c:identifier="hb_ot_meta_get_entry_tags" version="2.6.0">
-      <doc xml:space="preserve">Fetches all available feature types.</doc>
+      <doc xml:space="preserve">Fetches all available entry tags.</doc>
       <return-value transfer-ownership="none">
-        <doc xml:space="preserve">Number of all available feature types.</doc>
+        <doc xml:space="preserve">Number of all available entry tags.</doc>
         <type name="guint" c:type="unsigned int"/>
       </return-value>
       <parameters>
@@ -12578,11 +12767,13 @@ of a glyph.</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="entries_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">buffer size as input, filled size as output</doc>
+          <doc xml:space="preserve">Input = the maximum number of entry tags to return;
+                Output = the actual number of entry tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="entries" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">entries tags buffer</doc>
+        <parameter name="entries" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">entries tags buffer.
+          May be `NULL` only if @entries_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_ot_meta_tag_t*">
             <type name="ot_meta_tag_t" c:type="hb_ot_meta_tag_t"/>
           </array>
@@ -12840,12 +13031,13 @@ for convenience, and isn't included in the output @text_size.</doc>
           <type name="language_t" c:type="hb_language_t"/>
         </parameter>
         <parameter name="text_size" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">input size of @text buffer, and output size of
-                                  text written to buffer.</doc>
+          <doc xml:space="preserve">Input = the size of the @text buffer;
+            Output = the size of the text written to it (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="text" direction="out" caller-allocates="1" transfer-ownership="none">
-          <doc xml:space="preserve">buffer to write fetched name into.</doc>
+        <parameter name="text" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">buffer to write fetched name into.
+       May be `NULL` only if @text_size is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="uint16_t*">
             <type name="guint16" c:type="uint16_t"/>
           </array>
@@ -12875,12 +13067,13 @@ for convenience, and isn't included in the output @text_size.</doc>
           <type name="language_t" c:type="hb_language_t"/>
         </parameter>
         <parameter name="text_size" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">input size of @text buffer, and output size of
-                                  text written to buffer.</doc>
+          <doc xml:space="preserve">Input = the size of the @text buffer;
+            Output = the size of the text written to it (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="text" direction="out" caller-allocates="1" transfer-ownership="none">
-          <doc xml:space="preserve">buffer to write fetched name into.</doc>
+        <parameter name="text" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">buffer to write fetched name into.
+       May be `NULL` only if @text_size is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="uint32_t*">
             <type name="guint32" c:type="uint32_t"/>
           </array>
@@ -12910,12 +13103,13 @@ for convenience, and isn't included in the output @text_size.</doc>
           <type name="language_t" c:type="hb_language_t"/>
         </parameter>
         <parameter name="text_size" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">input size of @text buffer, and output size of
-                                  text written to buffer.</doc>
+          <doc xml:space="preserve">Input = the size of the @text buffer;
+            Output = the size of the text written to it (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="text" direction="out" caller-allocates="1" transfer-ownership="none">
-          <doc xml:space="preserve">buffer to write fetched name into.</doc>
+        <parameter name="text" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">buffer to write fetched name into.
+       May be `NULL` only if @text_size is `NULL` or zero.</doc>
           <array length="3" zero-terminated="0" c:type="char*">
             <type name="utf8" c:type="char"/>
           </array>
@@ -13108,7 +13302,7 @@ under a given @shape_plan.</doc>
     <function name="ot_shape_plan_get_feature_tags" c:identifier="hb_ot_shape_plan_get_feature_tags" version="10.3.0">
       <doc xml:space="preserve">Fetches the list of OpenType feature tags enabled for a shaping plan, if possible.</doc>
       <return-value transfer-ownership="none">
-        <doc xml:space="preserve">Total number of feature tagss.</doc>
+        <doc xml:space="preserve">Total number of feature tags.</doc>
         <type name="guint" c:type="unsigned int"/>
       </return-value>
       <parameters>
@@ -13120,13 +13314,14 @@ under a given @shape_plan.</doc>
           <doc xml:space="preserve">The index of first feature to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
-        <parameter name="tag_count" direction="out" caller-allocates="0" transfer-ownership="full">
+        <parameter name="tag_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
           <doc xml:space="preserve">Input = the maximum number of features to return;
                      Output = the actual number of features returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="tags" direction="out" caller-allocates="0" transfer-ownership="full">
-          <doc xml:space="preserve">The array of enabled feature</doc>
+        <parameter name="tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of enabled feature tags.
+       May be `NULL` only if @tag_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_tag_t*">
             <type name="tag_t" c:type="hb_tag_t"/>
           </array>
@@ -13208,25 +13403,29 @@ The #hb_language_t corresponding to @tag.</doc>
           <doc xml:space="preserve">an #hb_language_t to convert.</doc>
           <type name="language_t" c:type="hb_language_t"/>
         </parameter>
-        <parameter name="script_count" direction="inout" caller-allocates="0" transfer-ownership="full" optional="1">
-          <doc xml:space="preserve">maximum number of script tags to retrieve (IN)
-and actual number of script tags retrieved (OUT)</doc>
+        <parameter name="script_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
+          <doc xml:space="preserve">Input = the maximum number of script tags to return;
+               Output = the actual number of script tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="script_tags" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">array of size at least @script_count to store the
-script tag results</doc>
-          <type name="tag_t" c:type="hb_tag_t*"/>
+        <parameter name="script_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of script tags found.
+              May be `NULL` only if @script_count is `NULL` or zero.</doc>
+          <array length="2" zero-terminated="0" c:type="hb_tag_t*">
+            <type name="tag_t" c:type="hb_tag_t"/>
+          </array>
         </parameter>
-        <parameter name="language_count" direction="inout" caller-allocates="0" transfer-ownership="full" optional="1">
-          <doc xml:space="preserve">maximum number of language tags to retrieve
-(IN) and actual number of language tags retrieved (OUT)</doc>
+        <parameter name="language_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
+          <doc xml:space="preserve">Input = the maximum number of language tags to return;
+                 Output = the actual number of language tags returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="language_tags" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
-          <doc xml:space="preserve">array of size at least @language_count to store
-the language tag results</doc>
-          <type name="tag_t" c:type="hb_tag_t*"/>
+        <parameter name="language_tags" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of language tags found.
+                May be `NULL` only if @language_count is `NULL` or zero.</doc>
+          <array length="4" zero-terminated="0" c:type="hb_tag_t*">
+            <type name="tag_t" c:type="hb_tag_t"/>
+          </array>
         </parameter>
       </parameters>
     </function>
@@ -13385,7 +13584,7 @@ at the offset provided.</doc>
           <type name="face_t" c:type="hb_face_t*"/>
         </parameter>
         <parameter name="start_offset" transfer-ownership="none">
-          <doc xml:space="preserve">offset of the first lookup to retrieve</doc>
+          <doc xml:space="preserve">offset of the first variation axis to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="axes_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
@@ -13393,8 +13592,9 @@ at the offset provided.</doc>
                Output = the actual number of variation axes returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="axes_array" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">The array of variation axes found</doc>
+        <parameter name="axes_array" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of variation axes found.
+             May be `NULL` only if @axes_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_ot_var_axis_t*">
             <type name="ot_var_axis_t" c:type="hb_ot_var_axis_t"/>
           </array>
@@ -13427,7 +13627,7 @@ at the offset provided.</doc>
           <type name="face_t" c:type="hb_face_t*"/>
         </parameter>
         <parameter name="start_offset" transfer-ownership="none">
-          <doc xml:space="preserve">offset of the first lookup to retrieve</doc>
+          <doc xml:space="preserve">offset of the first variation axis to retrieve</doc>
           <type name="guint" c:type="unsigned int"/>
         </parameter>
         <parameter name="axes_count" direction="out" caller-allocates="0" transfer-ownership="full" optional="1" allow-none="1">
@@ -13435,8 +13635,9 @@ at the offset provided.</doc>
                Output = the actual number of variation axes returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="axes_array" direction="out" caller-allocates="1" transfer-ownership="none" nullable="1">
-          <doc xml:space="preserve">The array of variation axes found</doc>
+        <parameter name="axes_array" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of variation axes found.
+             May be `NULL` only if @axes_count is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="hb_ot_var_axis_info_t*">
             <type name="ot_var_axis_info_t" c:type="hb_ot_var_axis_info_t"/>
           </array>
@@ -13490,8 +13691,9 @@ named instance in the face.</doc>
                 Output = the actual number of coordinates returned (may be zero)</doc>
           <type name="guint" c:type="unsigned int*"/>
         </parameter>
-        <parameter name="coords" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
-          <doc xml:space="preserve">The array of coordinates found for the query</doc>
+        <parameter name="coords" direction="out" caller-allocates="1" transfer-ownership="none" optional="1" allow-none="1">
+          <doc xml:space="preserve">The array of coordinates found for the query.
+         May be `NULL` only if @coords_length is `NULL` or zero.</doc>
           <array length="2" zero-terminated="0" c:type="float*">
             <type name="gfloat" c:type="float"/>
           </array>
@@ -13695,7 +13897,19 @@ reflects only the paint-tree contribution.</doc>
       </parameters>
     </function>
     <callback name="paint_color_glyph_func_t" c:type="hb_paint_color_glyph_func_t" version="8.2.0">
-      <doc xml:space="preserve">A virtual method for the #hb_paint_funcs_t to render a color glyph by glyph index.</doc>
+      <doc xml:space="preserve">A virtual method for the #hb_paint_funcs_t to render a color glyph by glyph index.
+
+It is called for a color glyph that another color glyph refers to, so
+that a client that caches rendered glyphs can supply this one from its
+cache.  Returning `false` leaves the glyph to HarfBuzz, which paints it
+as part of the walk in progress.
+
+A callback that paints the glyph by calling hb_font_paint_glyph()
+starts a new walk that knows nothing of the one in progress: the cycle
+detection of HarfBuzz, and its limits on depth and size, apply to each
+walk on its own.  Color glyphs can refer to each other, so such a
+callback must guard against cycles and limit how deeply it nests.
+Without that, a font can make it recurse until the stack overflows.</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">`true` if the glyph was painted, `false` otherwise.</doc>
         <type name="bool_t" c:type="hb_bool_t"/>
@@ -14005,10 +14219,10 @@ instead.</doc>
 
 The initial reference count of 1 should be released with hb_paint_funcs_destroy()
 when you are done using the #hb_paint_funcs_t. This function never returns
-`NULL`. If memory cannot be allocated, a special singleton #hb_paint_funcs_t
-object will be returned.</doc>
+`NULL`.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">the paint-functions structure</doc>
+        <doc xml:space="preserve">The paint-functions structure, or
+hb_paint_funcs_get_empty() on allocation failure.</doc>
         <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
       </return-value>
     </function>
@@ -14097,7 +14311,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_color_func" c:identifier="hb_paint_funcs_set_color_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the paint-color callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the paint-color callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14106,7 +14323,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The paint-color callback</doc>
           <type name="paint_color_func_t" c:type="hb_paint_color_func_t"/>
         </parameter>
@@ -14121,7 +14338,14 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_color_glyph_func" c:identifier="hb_paint_funcs_set_color_glyph_func" version="8.2.0">
-      <doc xml:space="preserve">Sets the color-glyph callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the color-glyph callback on the paint functions struct.
+
+A callback that paints by calling hb_font_paint_glyph() is responsible
+for guarding against cycles and for limiting how deeply it nests; see
+#hb_paint_color_glyph_func_t.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14130,7 +14354,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The color-glyph callback</doc>
           <type name="paint_color_glyph_func_t" c:type="hb_paint_color_glyph_func_t"/>
         </parameter>
@@ -14145,7 +14369,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_custom_palette_color_func" c:identifier="hb_paint_funcs_set_custom_palette_color_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the custom-palette-color callback on @funcs.</doc>
+      <doc xml:space="preserve">Sets the custom-palette-color callback on @funcs.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14154,7 +14381,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">a paint functions struct.</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">custom-palette-color callback.</doc>
           <type name="paint_custom_palette_color_func_t" c:type="hb_paint_custom_palette_color_func_t"/>
         </parameter>
@@ -14169,7 +14396,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_fill_glyph_func" c:identifier="hb_paint_funcs_set_fill_glyph_func" version="14.3.0">
-      <doc xml:space="preserve">Sets the fill-glyph callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the fill-glyph callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14178,7 +14408,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The fill-glyph callback</doc>
           <type name="paint_fill_glyph_func_t" c:type="hb_paint_fill_glyph_func_t"/>
         </parameter>
@@ -14193,7 +14423,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_get_budget_func" c:identifier="hb_paint_funcs_set_get_budget_func" version="14.5.0">
-      <doc xml:space="preserve">Sets the budget-policy getter callback.</doc>
+      <doc xml:space="preserve">Sets the budget-policy getter callback.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14202,7 +14435,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">paint functions object</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">budget getter</doc>
           <type name="paint_get_budget_func_t" c:type="hb_paint_get_budget_func_t"/>
         </parameter>
@@ -14217,7 +14450,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_get_budget_remaining_func" c:identifier="hb_paint_funcs_set_get_budget_remaining_func" version="14.5.0">
-      <doc xml:space="preserve">Sets the live-budget getter callback.</doc>
+      <doc xml:space="preserve">Sets the live-budget getter callback.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14226,7 +14462,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">paint functions object</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">live-budget getter</doc>
           <type name="paint_get_budget_remaining_func_t" c:type="hb_paint_get_budget_remaining_func_t"/>
         </parameter>
@@ -14241,7 +14477,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_image_func" c:identifier="hb_paint_funcs_set_image_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the paint-image callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the paint-image callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14250,7 +14489,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The paint-image callback</doc>
           <type name="paint_image_func_t" c:type="hb_paint_image_func_t"/>
         </parameter>
@@ -14265,7 +14504,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_linear_gradient_func" c:identifier="hb_paint_funcs_set_linear_gradient_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the linear-gradient callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the linear-gradient callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14274,7 +14516,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The linear-gradient callback</doc>
           <type name="paint_linear_gradient_func_t" c:type="hb_paint_linear_gradient_func_t"/>
         </parameter>
@@ -14289,7 +14531,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_pop_clip_func" c:identifier="hb_paint_funcs_set_pop_clip_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the pop-clip callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the pop-clip callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14298,7 +14543,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The pop-clip callback</doc>
           <type name="paint_pop_clip_func_t" c:type="hb_paint_pop_clip_func_t"/>
         </parameter>
@@ -14313,7 +14558,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_pop_group_func" c:identifier="hb_paint_funcs_set_pop_group_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the pop-group callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the pop-group callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14322,7 +14570,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The pop-group callback</doc>
           <type name="paint_pop_group_func_t" c:type="hb_paint_pop_group_func_t"/>
         </parameter>
@@ -14337,7 +14585,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_pop_transform_func" c:identifier="hb_paint_funcs_set_pop_transform_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the pop-transform callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the pop-transform callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14346,7 +14597,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The pop-transform callback</doc>
           <type name="paint_pop_transform_func_t" c:type="hb_paint_pop_transform_func_t"/>
         </parameter>
@@ -14361,7 +14612,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_clip_glyph_func" c:identifier="hb_paint_funcs_set_push_clip_glyph_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the push-clip-glyph callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-clip-glyph callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14370,7 +14624,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-clip-glyph callback</doc>
           <type name="paint_push_clip_glyph_func_t" c:type="hb_paint_push_clip_glyph_func_t"/>
         </parameter>
@@ -14385,7 +14639,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_clip_path_end_func" c:identifier="hb_paint_funcs_set_push_clip_path_end_func" version="14.2.0">
-      <doc xml:space="preserve">Sets the push-clip-path-end callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-clip-path-end callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14394,7 +14651,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-clip-path-end callback</doc>
           <type name="paint_push_clip_path_end_func_t" c:type="hb_paint_push_clip_path_end_func_t"/>
         </parameter>
@@ -14409,7 +14666,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_clip_path_start_func" c:identifier="hb_paint_funcs_set_push_clip_path_start_func" version="14.2.0">
-      <doc xml:space="preserve">Sets the push-clip-path-start callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-clip-path-start callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14418,7 +14678,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-clip-path-start callback</doc>
           <type name="paint_push_clip_path_start_func_t" c:type="hb_paint_push_clip_path_start_func_t"/>
         </parameter>
@@ -14433,7 +14693,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_clip_rectangle_func" c:identifier="hb_paint_funcs_set_push_clip_rectangle_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the push-clip-rect callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-clip-rect callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14442,7 +14705,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-clip-rectangle callback</doc>
           <type name="paint_push_clip_rectangle_func_t" c:type="hb_paint_push_clip_rectangle_func_t"/>
         </parameter>
@@ -14457,7 +14720,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_group_for_func" c:identifier="hb_paint_funcs_set_push_group_for_func" version="14.2.0">
-      <doc xml:space="preserve">Sets the push-group-for callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-group-for callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14466,7 +14732,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-group-for callback</doc>
           <type name="paint_push_group_for_func_t" c:type="hb_paint_push_group_for_func_t"/>
         </parameter>
@@ -14481,7 +14747,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_group_func" c:identifier="hb_paint_funcs_set_push_group_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the push-group callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-group callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14490,7 +14759,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-group callback</doc>
           <type name="paint_push_group_func_t" c:type="hb_paint_push_group_func_t"/>
         </parameter>
@@ -14505,7 +14774,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_push_transform_func" c:identifier="hb_paint_funcs_set_push_transform_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the push-transform callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the push-transform callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14514,7 +14786,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The push-transform callback</doc>
           <type name="paint_push_transform_func_t" c:type="hb_paint_push_transform_func_t"/>
         </parameter>
@@ -14529,7 +14801,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_radial_gradient_func" c:identifier="hb_paint_funcs_set_radial_gradient_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the radial-gradient callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the radial-gradient callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14538,7 +14813,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The radial-gradient callback</doc>
           <type name="paint_radial_gradient_func_t" c:type="hb_paint_radial_gradient_func_t"/>
         </parameter>
@@ -14553,7 +14828,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_set_budget_func" c:identifier="hb_paint_funcs_set_set_budget_func" version="14.5.0">
-      <doc xml:space="preserve">Sets the budget setter callback.</doc>
+      <doc xml:space="preserve">Sets the budget setter callback.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14562,7 +14840,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">paint functions object</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">budget setter</doc>
           <type name="paint_set_budget_func_t" c:type="hb_paint_set_budget_func_t"/>
         </parameter>
@@ -14577,7 +14855,10 @@ call to hb_paint_funcs_destroy() is made.</doc>
       </parameters>
     </function>
     <function name="paint_funcs_set_sweep_gradient_func" c:identifier="hb_paint_funcs_set_sweep_gradient_func" version="7.0.0">
-      <doc xml:space="preserve">Sets the sweep-gradient callback on the paint functions struct.</doc>
+      <doc xml:space="preserve">Sets the sweep-gradient callback on the paint functions struct.
+
+If @func is `NULL`, the default implementation is restored.
+@destroy is then called on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -14586,7 +14867,7 @@ call to hb_paint_funcs_destroy() is made.</doc>
           <doc xml:space="preserve">A paint functions struct</doc>
           <type name="paint_funcs_t" c:type="hb_paint_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The sweep-gradient callback</doc>
           <type name="paint_sweep_gradient_func_t" c:type="hb_paint_sweep_gradient_func_t"/>
         </parameter>
@@ -16766,9 +17047,12 @@ with size at least @num_codepoints.</doc>
       </parameters>
     </function>
     <function name="set_copy" c:identifier="hb_set_copy" version="2.8.2">
-      <doc xml:space="preserve">Allocate a copy of @set.</doc>
+      <doc xml:space="preserve">Allocate a copy of @set.
+Use hb_set_allocation_successful() on the result to check whether its
+contents were copied successfully.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">Newly-allocated set.</doc>
+        <doc xml:space="preserve">A copy of @set, or hb_set_get_empty()
+if the set object cannot be allocated.</doc>
         <type name="set_t" c:type="hb_set_t*"/>
       </return-value>
       <parameters>
@@ -16781,7 +17065,8 @@ with size at least @num_codepoints.</doc>
     <function name="set_create" c:identifier="hb_set_create" version="0.9.2">
       <doc xml:space="preserve">Creates a new, initially empty set.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The new #hb_set_t</doc>
+        <doc xml:space="preserve">The new #hb_set_t, or hb_set_get_empty()
+on allocation failure.</doc>
         <type name="set_t" c:type="hb_set_t*"/>
       </return-value>
     </function>
@@ -17280,7 +17565,11 @@ values.</doc>
 positioned glyphs. If @features is not `NULL`, it will be used to control the
 features applied during shaping. If two @features have the same tag but
 overlapping ranges the value of the feature with the higher index takes
-precedence.</doc>
+precedence.
+
+For text display, applications should normally render the available glyphs
+without checking hb_buffer_allocation_successful(). Use hb_shape_full()
+if you need to know whether the shaper succeeded.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -17309,7 +17598,9 @@ precedence.</doc>
     <function name="shape_full" c:identifier="hb_shape_full" version="0.9.2">
       <doc xml:space="preserve">See hb_shape() for details. If @shaper_list is not `NULL`, the specified
 shapers will be used in the given order, otherwise the default shapers list
-will be used.</doc>
+will be used.
+If you need to detect buffer allocation failures or shaping limits,
+see hb_buffer_allocation_successful().</doc>
       <return-value transfer-ownership="none">
         <doc xml:space="preserve">false if all shapers failed, true otherwise</doc>
         <type name="bool_t" c:type="hb_bool_t"/>
@@ -17359,7 +17650,8 @@ will be used.</doc>
       <doc xml:space="preserve">Constructs a shaping plan for a combination of @face, @user_features, @props,
 and @shaper_list.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The shaping plan</doc>
+        <doc xml:space="preserve">The shaping plan, or hb_shape_plan_get_empty()
+if plan creation fails. See hb_shape_plan_create2() for failure conditions.</doc>
         <type name="shape_plan_t" c:type="hb_shape_plan_t*"/>
       </return-value>
       <parameters>
@@ -17394,7 +17686,9 @@ and @shaper_list.</doc>
 Constructs a shaping plan for a combination of @face, @user_features, @props,
 and @shaper_list, plus the variation-space coordinates @coords.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The shaping plan</doc>
+        <doc xml:space="preserve">The shaping plan, or hb_shape_plan_get_empty()
+if @props is `NULL`, its direction is invalid, no suitable shaper is found,
+or the plan cannot be allocated or initialized.</doc>
         <type name="shape_plan_t" c:type="hb_shape_plan_t*"/>
       </return-value>
       <parameters>
@@ -17438,7 +17732,8 @@ and @shaper_list, plus the variation-space coordinates @coords.</doc>
       <doc xml:space="preserve">Creates a cached shaping plan suitable for reuse, for a combination
 of @face, @user_features, @props, and @shaper_list.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The shaping plan</doc>
+        <doc xml:space="preserve">The shaping plan, or hb_shape_plan_get_empty()
+if plan creation fails. See hb_shape_plan_create2() for failure conditions.</doc>
         <type name="shape_plan_t" c:type="hb_shape_plan_t*"/>
       </return-value>
       <parameters>
@@ -17474,7 +17769,8 @@ Creates a cached shaping plan suitable for reuse, for a combination
 of @face, @user_features, @props, and @shaper_list, plus the
 variation-space coordinates @coords.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The shaping plan</doc>
+        <doc xml:space="preserve">The shaping plan, or hb_shape_plan_get_empty()
+if plan creation fails. See hb_shape_plan_create2() for failure conditions.</doc>
         <type name="shape_plan_t" c:type="hb_shape_plan_t*"/>
       </return-value>
       <parameters>
@@ -18185,7 +18481,8 @@ output parameters (if successful). The method must return an
     <function name="unicode_funcs_create" c:identifier="hb_unicode_funcs_create" version="0.9.2">
       <doc xml:space="preserve">Creates a new #hb_unicode_funcs_t structure of Unicode functions.</doc>
       <return-value transfer-ownership="full">
-        <doc xml:space="preserve">The Unicode-functions structure</doc>
+        <doc xml:space="preserve">The Unicode-functions structure, or
+hb_unicode_funcs_get_empty() on allocation failure.</doc>
         <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
       </return-value>
       <parameters>
@@ -18297,7 +18594,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_combining_class_func" c:identifier="hb_unicode_funcs_set_combining_class_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_combining_class_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_combining_class_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18306,7 +18607,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_combining_class_func_t" c:type="hb_unicode_combining_class_func_t"/>
         </parameter>
@@ -18321,7 +18622,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_compose_func" c:identifier="hb_unicode_funcs_set_compose_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_compose_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_compose_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18330,7 +18635,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_compose_func_t" c:type="hb_unicode_compose_func_t"/>
         </parameter>
@@ -18345,7 +18650,13 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_decompose_compatibility_func" c:identifier="hb_unicode_funcs_set_decompose_compatibility_func" version="0.9.2" deprecated="1" deprecated-version="2.0.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_decompose_compatibility_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_decompose_compatibility_func_t.
+
+
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18354,7 +18665,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_decompose_compatibility_func_t" c:type="hb_unicode_decompose_compatibility_func_t"/>
         </parameter>
@@ -18369,7 +18680,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_decompose_func" c:identifier="hb_unicode_funcs_set_decompose_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_decompose_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_decompose_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18378,7 +18693,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_decompose_func_t" c:type="hb_unicode_decompose_func_t"/>
         </parameter>
@@ -18393,7 +18708,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_eastasian_width_func" c:identifier="hb_unicode_funcs_set_eastasian_width_func" version="0.9.2" deprecated="1" deprecated-version="2.0.0">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_eastasian_width_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_eastasian_width_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18402,7 +18721,7 @@ immutable.</doc>
           <doc xml:space="preserve">a Unicode-function structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_eastasian_width_func_t" c:type="hb_unicode_eastasian_width_func_t"/>
         </parameter>
@@ -18417,7 +18736,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_general_category_func" c:identifier="hb_unicode_funcs_set_general_category_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_general_category_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_general_category_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18426,7 +18749,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_general_category_func_t" c:type="hb_unicode_general_category_func_t"/>
         </parameter>
@@ -18441,7 +18764,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_mirroring_func" c:identifier="hb_unicode_funcs_set_mirroring_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_mirroring_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_mirroring_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18450,7 +18777,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_mirroring_func_t" c:type="hb_unicode_mirroring_func_t"/>
         </parameter>
@@ -18465,7 +18792,11 @@ immutable.</doc>
       </parameters>
     </function>
     <function name="unicode_funcs_set_script_func" c:identifier="hb_unicode_funcs_set_script_func" version="0.9.2">
-      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_script_func_t.</doc>
+      <doc xml:space="preserve">Sets the implementation function for #hb_unicode_script_func_t.
+
+If @func is `NULL`, the implementation of the parent
+Unicode-functions structure is restored.  @destroy is then called
+on @user_data right away.</doc>
       <return-value transfer-ownership="none">
         <type name="none" c:type="void"/>
       </return-value>
@@ -18474,7 +18805,7 @@ immutable.</doc>
           <doc xml:space="preserve">A Unicode-functions structure</doc>
           <type name="unicode_funcs_t" c:type="hb_unicode_funcs_t*"/>
         </parameter>
-        <parameter name="func" transfer-ownership="none" scope="notified" closure="2" destroy="3">
+        <parameter name="func" transfer-ownership="none" nullable="1" allow-none="1" scope="notified" closure="2" destroy="3">
           <doc xml:space="preserve">The callback function to assign</doc>
           <type name="unicode_script_func_t" c:type="hb_unicode_script_func_t"/>
         </parameter>
