@@ -1137,6 +1137,9 @@ listed in parentheses after the description.</doc>
       <member name="width" value="38" c:identifier="PANGO_ATTR_WIDTH" glib:nick="width" glib:name="PANGO_ATTR_WIDTH">
         <doc xml:space="preserve">font width ([struct@Pango.AttrInt]). Since: 1.58</doc>
       </member>
+      <member name="skip_ink" value="39" c:identifier="PANGO_ATTR_SKIP_INK" glib:nick="skip-ink" glib:name="PANGO_ATTR_SKIP_INK">
+        <doc xml:space="preserve">whether to skip glyph ink when drawing underlines and overlines ([struct@Pango.AttrInt]). Since: 1.59</doc>
+      </member>
       <function name="get_name" c:identifier="pango_attr_type_get_name" version="1.22">
         <doc xml:space="preserve">Fetches the attribute type name.
 
@@ -11937,12 +11940,14 @@ and %FALSE is returned.</doc>
   This option should be set if the target renderer can't do subpixel positioning of glyphs</doc>
       </member>
       <member name="not_start_of_paragraph" value="4" c:identifier="PANGO_SHAPE_NOT_START_OF_PARAGRAPH" glib:nick="not-start-of-paragraph" glib:name="PANGO_SHAPE_NOT_START_OF_PARAGRAPH">
-        <doc xml:space="preserve">The shaped text is not at the start of
-  the paragraph. Since 1.60</doc>
+        <doc xml:space="preserve">The shaped text is not at the start of the paragraph.
+
+Since 1.59</doc>
       </member>
       <member name="not_end_of_paragraph" value="8" c:identifier="PANGO_SHAPE_NOT_END_OF_PARAGRAPH" glib:nick="not-end-of-paragraph" glib:name="PANGO_SHAPE_NOT_END_OF_PARAGRAPH">
-        <doc xml:space="preserve">The shaped text is not at the end of the
-  paragraph. Since 1.60</doc>
+        <doc xml:space="preserve">The shaped text is not at the end of the paragraph.
+
+Since 1.59</doc>
       </member>
     </bitfield>
     <bitfield name="ShowFlags" version="1.44" glib:type-name="PangoShowFlags" glib:get-type="pango_show_flags_get_type" c:type="PangoShowFlags">
@@ -11962,6 +11967,18 @@ not visible in the output.</doc>
   characters visibly</doc>
       </member>
     </bitfield>
+    <enumeration name="SkipInk" version="1.59" glib:type-name="PangoSkipInk" glib:get-type="pango_skip_ink_get_type" c:type="PangoSkipInk">
+      <doc xml:space="preserve">Controls whether underlines and overlines avoid glyph ink.</doc>
+      <member name="none" value="0" c:identifier="PANGO_SKIP_INK_NONE" glib:nick="none" glib:name="PANGO_SKIP_INK_NONE">
+        <doc xml:space="preserve">Draw continuous decorations</doc>
+      </member>
+      <member name="auto" value="1" c:identifier="PANGO_SKIP_INK_AUTO" glib:nick="auto" glib:name="PANGO_SKIP_INK_AUTO">
+        <doc xml:space="preserve">Skip glyph ink where appropriate for the script</doc>
+      </member>
+      <member name="all" value="2" c:identifier="PANGO_SKIP_INK_ALL" glib:nick="all" glib:name="PANGO_SKIP_INK_ALL">
+        <doc xml:space="preserve">Skip glyph ink regardless of the script</doc>
+      </member>
+    </enumeration>
     <enumeration name="Stretch" glib:type-name="PangoStretch" glib:get-type="pango_stretch_get_type" c:type="PangoStretch">
       <doc xml:space="preserve">An enumeration specifying the width of the font relative to other designs
 within a family.</doc>
@@ -12483,7 +12500,7 @@ Two encoded version numbers can be compared as integers.</doc>
       <doc xml:space="preserve">The major component of the version of Pango available at compile-time.</doc>
       <type name="gint" c:type="gint"/>
     </constant>
-    <constant name="VERSION_MICRO" value="0" c:type="PANGO_VERSION_MICRO">
+    <constant name="VERSION_MICRO" value="1" c:type="PANGO_VERSION_MICRO">
       <doc xml:space="preserve">The micro component of the version of Pango available at compile-time.</doc>
       <type name="gint" c:type="gint"/>
     </constant>
@@ -12491,7 +12508,7 @@ Two encoded version numbers can be compared as integers.</doc>
       <doc xml:space="preserve">The minor component of the version of Pango available at compile-time.</doc>
       <type name="gint" c:type="gint"/>
     </constant>
-    <constant name="VERSION_STRING" value="1.59.0" c:type="PANGO_VERSION_STRING">
+    <constant name="VERSION_STRING" value="1.59.1" c:type="PANGO_VERSION_STRING">
       <doc xml:space="preserve">A string literal containing the version of Pango available at compile-time.</doc>
       <type name="utf8" c:type="gchar*"/>
     </constant>
@@ -13197,6 +13214,24 @@ characters are rendered.</doc>
         <parameter name="size" transfer-ownership="none">
           <doc xml:space="preserve">the font size, in %PANGO_SCALE-ths of a device unit</doc>
           <type name="gint" c:type="int"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="attr_skip_ink_new" c:identifier="pango_attr_skip_ink_new" version="1.59">
+      <doc xml:space="preserve">Create a new attribute to control ink skipping for
+underlines and overlines.
+
+See [CSS text-decoration-skip-ink](https://www.w3.org/TR/css-text-decor-4/#text-decoration-skip-ink-property)</doc>
+      <return-value transfer-ownership="full">
+        <doc xml:space="preserve">the newly allocated
+  `PangoAttribute`, which should be freed with
+  [method@Pango.Attribute.destroy]</doc>
+        <type name="Attribute" c:type="PangoAttribute*"/>
+      </return-value>
+      <parameters>
+        <parameter name="skip_ink" transfer-ownership="none">
+          <doc xml:space="preserve">the skip-ink policy</doc>
+          <type name="SkipInk" c:type="PangoSkipInk"/>
         </parameter>
       </parameters>
     </function>
@@ -13950,7 +13985,7 @@ The base direction is used when computing bidirectional levels.
         </parameter>
       </parameters>
     </function>
-    <function name="itemize_with_base_dir_and_embedding_levels" c:identifier="pango_itemize_with_base_dir_and_embedding_levels" version="1.60">
+    <function name="itemize_with_base_dir_and_embedding_levels" c:identifier="pango_itemize_with_base_dir_and_embedding_levels" version="1.59">
       <doc xml:space="preserve">Itemizes a range using embedding levels computed for the complete paragraph.
 
 This is useful when itemizing bounded ranges of a paragraph without changing

@@ -31156,7 +31156,12 @@ guaranteed to be stable API — always use a getter function to retrieve them.
 
 The subdirectories may not be created by the test harness; as with normal
 calls to functions like [func@GLib.get_user_cache_dir], the caller must
-be prepared to create the directory if it doesn’t exist.</doc>
+be prepared to create the directory if it doesn’t exist.
+
+On Windows, the `G_DBUS_COOKIE_SHA1_KEYRING_DIR` environment variable is also
+set to a subdirectory of the temporary directory, as the keyring used by GIO
+for D-Bus authentication is in the profile folder of the user, and not in the
+home directory.</doc>
       <type name="utf8" c:type="gchar*"/>
     </constant>
     <constant name="TEST_OPTION_NONFATAL_ASSERTIONS" value="nonfatal-assertions" c:type="G_TEST_OPTION_NONFATAL_ASSERTIONS" version="2.84">
@@ -55954,7 +55959,8 @@ are met:
 2. %G_SPAWN_LEAVE_DESCRIPTORS_OPEN is set, or we can use
    `posix_spawn_file_actions_addclosefrom_np()` and there are no FD mappings
 3. %G_SPAWN_SEARCH_PATH_FROM_ENVP is not set
-4. @working_directory is %NULL
+4. @working_directory is %NULL, or we can use
+   `posix_spawn_file_actions_addchdir_np()`
 5. @child_setup is %NULL
 6. The program is of a recognised binary format, or has a shebang.
    Otherwise, GLib will have to execute the program through the
