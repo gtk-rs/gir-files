@@ -26727,6 +26727,10 @@ in markdown format.</doc>
       <member name="svg_continuous" value="33554432" c:identifier="GTK_DEBUG_SVG_CONTINUOUS" version="4.26" glib:nick="svg-continuous" glib:name="GTK_DEBUG_SVG_CONTINUOUS">
         <doc xml:space="preserve">Make GtkSvg run animations in continuous mode.</doc>
       </member>
+      <member name="svg_unlimited" value="67108864" c:identifier="GTK_DEBUG_SVG_UNLIMITED" version="4.26" glib:nick="svg-unlimited" glib:name="GTK_DEBUG_SVG_UNLIMITED">
+        <doc xml:space="preserve">Make GtkSvg ignore various size limits for recursion
+and loop counts.</doc>
+      </member>
     </bitfield>
     <enumeration name="DeleteType" glib:type-name="GtkDeleteType" glib:get-type="gtk_delete_type_get_type" c:type="GtkDeleteType">
       <doc xml:space="preserve">Passed to various keybinding signals for deleting text.</doc>
@@ -90321,17 +90325,18 @@ The paintable supports much of [SVG 2](https://svgwg.org/svg2-draft/),
 including [animations](https://svgwg.org/specs/animations/), with some
 exceptions.
 
-Among the graphical elements, `&lt;textPath&gt;` and `&lt;foreignObject&gt;` are
-not supported.
+Among the graphical elements `&lt;foreignObject&gt;` is not supported.
 
-In the `&lt;filter&gt;` element, the following primitives are not supported:
-feConvolveMatrix, feDiffuseLighting, feMorphology, feSpecularLighting.
+In filters, the following primitives are not supported:
+`&lt;feConvolveMatrix&gt;`, `&lt;feMorphology&gt;`, `&lt;feDiffuseLighting&gt;` and
+`&lt;feSpecularLighting&gt;`.
 
 Support for the `mask` attribute is limited to just a url referring to
 the `&lt;mask&gt;` element by ID.
 
 In animation elements, the parsing of `begin` and `end` attributes is
-limited, and the `min` and `max` attributes are not supported.
+limited to offset, syncbase and event values. `accessKey()` and
+`wallclock()` are not supported.
 
 The interactive aspects of SVG are supported by [class@Gtk.SvgWidget].
 
@@ -90393,6 +90398,10 @@ will start a fade-out of path1 300ms before a transition from state
 States can be specified numerically, or by name. It is also possible
 to say `not STATE` instead of explictly listing all states that are
 different from `STATE`.
+
+The initial state of an SVG can be set with the `gpa:state` attribute
+on the `&lt;svg&gt;` element. We also allow `&lt;view&gt;` elements to specify
+a state to change to, in addition to (or instead of) a viewport.
 
 In addition to the `gpa:fill` and `gpa:stroke` attributes, symbolic
 colors can also be specified as a custom paint server reference,
@@ -90697,8 +90706,10 @@ changed when using a `GtkSvg` as a paintable.</doc>
         </parameters>
       </method>
       <method name="set_settings" c:identifier="gtk_svg_set_settings" version="4.24">
-        <doc xml:space="preserve">Sets a settings object holding settinsg used when
-rendering the SVG.</doc>
+        <doc xml:space="preserve">Sets a settings objecto.
+
+The settings are used when evaluating meda queries
+in CSS styles of the SVG.</doc>
         <return-value transfer-ownership="none">
           <type name="none" c:type="void"/>
         </return-value>
@@ -91107,6 +91118,19 @@ specification for details.</doc>
           </instance-parameter>
         </parameters>
       </method>
+      <method name="get_view" c:identifier="gtk_svg_widget_get_view" glib:get-property="view" version="4.26">
+        <doc xml:space="preserve">Gets the current view of the widget.</doc>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve">the view</doc>
+          <type name="utf8" c:type="const char*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="self" transfer-ownership="none">
+            <doc xml:space="preserve">an SVG widget</doc>
+            <type name="SvgWidget" c:type="GtkSvgWidget*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="load_from_bytes" c:identifier="gtk_svg_widget_load_from_bytes" version="4.24">
         <doc xml:space="preserve">Loads SVG content into an existing SVG widget.
 
@@ -91167,6 +91191,22 @@ function must be called before loading SVG.</doc>
           </parameter>
         </parameters>
       </method>
+      <method name="set_view" c:identifier="gtk_svg_widget_set_view" glib:set-property="view" version="4.26">
+        <doc xml:space="preserve">Sets the view of the widget.</doc>
+        <return-value transfer-ownership="none">
+          <type name="none" c:type="void"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="self" transfer-ownership="none">
+            <doc xml:space="preserve">an SVG widget</doc>
+            <type name="SvgWidget" c:type="GtkSvgWidget*"/>
+          </instance-parameter>
+          <parameter name="view" transfer-ownership="none" nullable="1" allow-none="1">
+            <doc xml:space="preserve">the view ID</doc>
+            <type name="utf8" c:type="const char*"/>
+          </parameter>
+        </parameters>
+      </method>
       <property name="resource" version="4.24" writable="1" transfer-ownership="none" default-value="NULL">
         <doc xml:space="preserve">Resource to load SVG data from.
 
@@ -91191,6 +91231,12 @@ SVG rendering machinery available in the GTK inspector.
 
 You should not modify the returned object.</doc>
         <type name="Svg"/>
+      </property>
+      <property name="view" version="4.26" writable="1" transfer-ownership="none" setter="set_view" getter="get_view" default-value="NULL">
+        <doc xml:space="preserve">The current view of the renderer.
+
+This is the ID of a \&lt;view\&gt; element in the SVG) or `NULL`.</doc>
+        <type name="utf8" c:type="gchar*"/>
       </property>
       <glib:signal name="activate" when="last" version="4.24">
         <doc xml:space="preserve">Emitted when a link or other element is activated.
